@@ -303,10 +303,11 @@ class Proxmark3GUI:
         if os.path.exists(bat_filename):
             os.remove(bat_filename)
         
+        # Output will be flushed after every print
         bat_content = f'''@echo off
 cd "%~dp0{client_dir}"
 call setup.bat
-proxmark3 {port_name}
+proxmark3 --flush {port_name}
 '''
         try:
             with open(bat_filename, 'w', encoding='utf-8') as f:
@@ -328,6 +329,8 @@ proxmark3 {port_name}
                 bufsize=1
             )
             
+            self.bat_process = process
+
             # 发送命令
             for command in commands:
                 process.stdin.write(command + '\n')
@@ -352,6 +355,7 @@ proxmark3 {port_name}
             while True:
                 line = process.stdout.readline()
                 if not line:  # 进程结束
+                    self.debug_log(f"bat process end!")
                     break
                 if line.strip():
                     self.root.after(0, lambda line=line: self.log_output(line.rstrip()))
@@ -361,7 +365,8 @@ proxmark3 {port_name}
             self.root.after(0, lambda: self.debug_log(f"{operation_name}完成，退出码: {return_code}"))
 
             if operation_name == "连接测试":
-                self.root.after(0, lambda: self.log_output(f"{operation_name}完成"))
+                self.root.after(0, lambda: self.debug_log(f"{operation_name}完成"))
+                self.root.after(0, lambda: self.log_output(f"会话结束"))
             
         except Exception as e:
             self.root.after(0, lambda: self.log_output(f"读取输出错误: {str(e)}"))
@@ -592,31 +597,26 @@ proxmark3 {port_name} 1> {log_filename} 2>&1 < {input_filename}
     def test_connection(self):
         """连接测试功能"""
         # 使用通用函数执行连接测试
-        commands = ["hw version", "quit"]
+        commands = ["hw version"]
         self.execute_pm3_operation_generic(
             operation_name="连接测试",
             commands=commands,
         )
     
     def send_command(self):
-        """发送命令功能"""
         command = self.send_var.get().strip()
         if not command:
             messagebox.showwarning("警告", "请输入要发送的命令")
             return
-        
-        # 使用通用函数执行发送命令
-        # 自动添加quit命令确保正常退出
-        commands = [command, "quit"]
-        
-        success = self.execute_pm3_operation_generic(
-            operation_name="发送命令",
-            commands=commands,
-        )
-        
-        if success:
-            self.send_var.set("")  # 清空输入框
-    
+
+        commands = [command]
+
+        for cmd in commands:
+            self.bat_process.stdin.write(cmd + '\n')
+        self.bat_process.stdin.flush()
+
+        self.send_var.set("")  # 清空输入框
+
     def clear_output(self):
         """清空输出窗口并删除所有生成的临时文件"""
         # 清空文本显示区域
