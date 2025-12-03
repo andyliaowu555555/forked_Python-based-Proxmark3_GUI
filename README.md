@@ -6,6 +6,9 @@
 3. All the source code comes from AI and ideas comes from human
 4. Based on Proxmark3 EASY on Iceman branch
 
+# How to setup env
+1. git config --local commit.template ./commit_format.txt
+
 # Project progress
 2025.11.16: kick off.
 
