@@ -1,0 +1,7 @@
+# this gitignore was controlled by git
+# every fork need to use it
+
+# client dir was manually added to local env
+client/
+# .bat files was generated temporarily
+*.bat
