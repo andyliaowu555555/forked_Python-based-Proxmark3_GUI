@@ -6,6 +6,7 @@ import os
 import threading
 import time
 import glob
+import random
 
 # 设置工作目录为脚本所在的目录
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -188,8 +189,8 @@ class Proxmark3GUI:
     # generic entry for pm3 operation functions
     def execute_pm3_operation_generic(self, operation_name, commands):
             return self._execute_pm3_operation_pipe_mode(
-                      operation_name=operation_name,
-                      commands=commands,
+                operation_name=operation_name,
+                commands=commands,
             )
     
     # condition check, return true or false
@@ -244,7 +245,7 @@ class Proxmark3GUI:
         client_dir = check_result['client_path']
         
         # 3. 生成批处理文件
-        bat_filename="pm3_pipe.bat"
+        bat_filename = "pm3_pipe.bat"
 
         if os.path.exists(bat_filename):
             os.remove(bat_filename)
@@ -294,9 +295,13 @@ proxmark3 --flush {port_name}
         except Exception as e:
             self.log_output(f"管道模式执行失败: {str(e)}")
             return False
-    
+
     def _read_pipe_output(self, process, operation_name):
         """读取管道输出"""
+        # show banner and quotes
+        self._show_banner_logo()
+        self._show_banner_quotes()
+
         try:
             while True:
                 line = process.stdout.readline()
@@ -374,6 +379,41 @@ proxmark3 --flush {port_name}
         self.output_text.insert(tk.END, f"{message}\n")
         self.output_text.see(tk.END)
         self.output_text.update()
+
+    # show banner
+    def _show_banner_logo(self):
+        self.log_output("")
+        self.log_output("  8888888b.  888b     d888  .d8888b.  888       888 888888888     ")
+        self.log_output("  888   Y88b 8888b   d8888 d88P  Y88b 888       888    888        ")
+        self.log_output("  888    888 88888b.d88888      .d88P 888       888    888        ")
+        self.log_output("  888   d88P 888Y88888P888     8888\"  888       888    888       ")
+        self.log_output("  8888888P\"  888 Y888P 888      \"Y8b. 888       888    888      ")
+        self.log_output("  888        888  Y8P  888 888    88b 888       888    888        ")
+        self.log_output("  888        888   \"   888 Y88b  d88P Y8b       d8Y    888       ")
+        self.log_output("  888        888       888  \"Y8888P\"  \"Y888888888Y\"\"888888888")
+        self.log_output("")
+
+    # show quotes
+    def _show_banner_quotes(self):
+        quotes = (
+            "  [Talk is cheap. Show me the code.]",
+            "  [Microsoft isn't evil, they just make really crappy operating systems.]",
+            "  [Intelligence is the ability to avoid doing work, yet getting the work done.]",
+            "  [Release early, release often. And listen to your customers.]",
+            "  [Don't reinvent the wheel.]",
+            "  [Given enough eyeballs, all bugs are shallow.]",
+            "  [Every good work of software starts by scratching a developer's personal itch.]",
+            "  [There's more than one way to do it.]",
+            "  [It's not a bug, it's a feature.]",
+            "  [When in doubt, use brute force.]",
+            "  [Standing on the shoulders of giants.]",
+            "  [Works on my machine.]",
+            "  [It was working yesterday.]",
+            "  [If the implementation is hard to explain, it's a bad idea.]",
+            "  [Beautiful is better than ugly.]",
+        )
+        self.log_output(random.choice(quotes))
+        self.log_output("")
 
 def main():
     root = tk.Tk()
