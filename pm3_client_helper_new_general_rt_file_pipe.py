@@ -68,13 +68,13 @@ class Proxmark3GUI:
         test_btn = ttk.Button(port_row1, text="连接测试", command=self.test_connection)
         test_btn.pack(side=tk.LEFT)
         
-        # 第二行：日志模式选择相关控件
+        # 第二行：日志模式和天线调制按钮
         port_row2 = ttk.Frame(port_frame)
         port_row2.pack(fill=tk.X)
 
-        # 日志模式 - 创建一个容器框架，让标签和下拉框作为一个整体右对齐
+        # 日志模式 - 创建一个容器框架，让标签和下拉框作为一个整体左对齐
         log_mode_frame = ttk.Frame(port_row2)
-        log_mode_frame.pack(side=tk.RIGHT)  # 整个容器右对齐
+        log_mode_frame.pack(side=tk.LEFT)  # 改为左对齐
 
         # 日志模式标签和下拉框在容器内保持正常顺序
         ttk.Label(log_mode_frame, text="日志模式:").pack(side=tk.LEFT, padx=(0, 5))
@@ -89,6 +89,17 @@ class Proxmark3GUI:
         # 绑定日志模式选择事件
         self.log_mode_combo.bind('<<ComboboxSelected>>', self.on_log_mode_changed)
         
+        # 天线调制按钮
+        self.antenna_btn = ttk.Button(log_mode_frame, text="天线调制", command=self.antenna_tune)
+        self.antenna_btn.pack(side=tk.LEFT, padx=(0, 5))
+
+        # 为天线调制按钮添加提示信息
+        self.create_tooltip(self.antenna_btn, "此按钮显示天线信息\n"
+                                              "天线调制仅显示是否调制好\n"
+                                              "天线调制不会动态调制天线\n"
+                                              "关注: LF antenna is OK\n"
+                                              "关注: HF antenna is OK")
+
         # 中间区域 - 原始命令显示窗口
         mid_frame = ttk.Frame(self.root, padding="10")
         mid_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
@@ -124,6 +135,39 @@ class Proxmark3GUI:
         # 清空输出按钮
         clear_btn = ttk.Button(send_frame, text="清空输出", command=self.clear_output)
         clear_btn.pack(side=tk.LEFT)
+
+        # 显示过滤列表
+        self.filter_patterns = []
+
+    def create_tooltip(self, widget, text):
+        """创建工具提示"""
+        def on_enter(event):
+            tooltip = tk.Toplevel()
+            tooltip.wm_overrideredirect(True)
+            tooltip.wm_geometry(f"+{event.x_root+10}+{event.y_root+10}")
+            label = ttk.Label(tooltip, text=text, background="yellow", relief="solid", borderwidth=1)
+            label.pack()
+            widget.tooltip = tooltip
+
+        def on_leave(event):
+            if hasattr(widget, 'tooltip'):
+                widget.tooltip.destroy()
+        widget.bind("<Enter>", on_enter)
+        widget.bind("<Leave>", on_leave)
+
+    def antenna_tune(self):
+        """天线调制功能"""
+        # 显示过滤列表
+        filter_patterns = ["[=] -------- LF Antenna ----------",
+                           "[+] LF antenna............ ok",
+                           "[=] -------- HF Antenna ----------",
+                           "[+] HF antenna ( ok )",
+                          ]
+        self.enable_output_filter(filter_patterns, True)
+        commands = ["hw tune"]
+        for cmd in commands:
+            self.bat_process.stdin.write(cmd + '\n')
+        self.bat_process.stdin.flush()
     
     def on_log_mode_changed(self, event):
         """日志模式选择改变事件处理"""
@@ -306,6 +350,8 @@ proxmark3 --flush {port_name}
         self._show_banner_logo()
         self._show_banner_quotes()
 
+        cmd_prefix = "[usb|script] pm3 -->"
+
         try:
             while True:
                 line = process.stdout.readline()
@@ -313,7 +359,16 @@ proxmark3 --flush {port_name}
                     self.debug_log(f"bat process end!")
                     break
                 if line.strip():
-                    self.root.after(0, lambda line=line: self.log_output(line.rstrip()))
+                    if line.startswith(cmd_prefix):
+                        #filter_patterns = self.filter_patterns
+                        self.root.after(0, lambda line=line: self.log_output(line.rstrip()))
+                    elif len(self.filter_patterns) > 0:
+                        for pattern in self.filter_patterns:
+                            if pattern in line:
+                                self.root.after(0, lambda line=line: self.log_output(line.rstrip()))
+                                break
+                    else:
+                        self.root.after(0, lambda line=line: self.log_output(line.rstrip()))
             
             # 等待进程结束
             return_code = process.wait()
@@ -342,6 +397,8 @@ proxmark3 --flush {port_name}
             return
 
         commands = [command]
+
+        self.enable_output_filter([], False)
 
         for cmd in commands:
             self.bat_process.stdin.write(cmd + '\n')
@@ -377,6 +434,15 @@ proxmark3 --flush {port_name}
         else:
             self.debug_log("已清空输出，未找到临时文件")
     
+    # we invent an output filter
+    # so you can choose which to display and not
+    def enable_output_filter(self, filter_patterns, enable):
+
+        self.filter_patterns.clear()
+
+        if enable:
+            self.filter_patterns = filter_patterns.copy()
+
     def log_output(self, message):
         """在输出窗口中添加日志信息"""
         #timestamp = time.strftime("%H:%M:%S")
