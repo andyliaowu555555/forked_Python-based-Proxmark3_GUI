@@ -57,7 +57,7 @@ class Proxmark3GUI:
         ttk.Label(port_row1, text="端口选择:").pack(side=tk.LEFT, padx=(0, 5))
         self.port_var = tk.StringVar()
         self.port_combo = ttk.Combobox(port_row1, textvariable=self.port_var, 
-                                      width=30, state="readonly")
+                                      width=33, state="readonly")
         self.port_combo.pack(side=tk.LEFT, padx=(0, 5))
         
         # 刷新按钮
@@ -72,25 +72,20 @@ class Proxmark3GUI:
         port_row2 = ttk.Frame(port_frame)
         port_row2.pack(fill=tk.X)
 
-        # 日志模式 - 创建一个容器框架，让标签和下拉框作为一个整体左对齐
-        log_mode_frame = ttk.Frame(port_row2)
-        log_mode_frame.pack(side=tk.LEFT)  # 改为左对齐
-
-        # 日志模式标签和下拉框在容器内保持正常顺序
-        ttk.Label(log_mode_frame, text="日志模式:").pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Label(port_row2, text="日志模式:").pack(side=tk.LEFT, padx=(0, 5))
 
         # 日志模式下拉选择窗口
         self.log_mode_var = tk.StringVar(value="普通日志")
-        self.log_mode_combo = ttk.Combobox(log_mode_frame, textvariable=self.log_mode_var,
+        self.log_mode_combo = ttk.Combobox(port_row2, textvariable=self.log_mode_var,
                                         values=["普通日志", "详细日志"],
-                                        state="readonly", width=15)
+                                        state="readonly", width=33)
         self.log_mode_combo.pack(side=tk.LEFT, padx=(0, 5))
         
         # 绑定日志模式选择事件
         self.log_mode_combo.bind('<<ComboboxSelected>>', self.on_log_mode_changed)
         
         # 天线调制按钮
-        self.antenna_btn = ttk.Button(log_mode_frame, text="天线调制", command=self.antenna_tune)
+        self.antenna_btn = ttk.Button(port_row2, text="天线调制", command=self.antenna_tune)
         self.antenna_btn.pack(side=tk.LEFT, padx=(0, 5))
 
         # 为天线调制按钮添加提示信息
