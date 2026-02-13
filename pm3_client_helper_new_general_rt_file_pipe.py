@@ -26,7 +26,7 @@ class Proxmark3GUI:
     def __init__(self, root):
         self.root = root
         self.root.title("Proxmark3 GUI")
-        self.root.geometry("800x600")
+        self.root.geometry("800x600+200+100")
         
         # 设置样式
         self.style = ttk.Style()
@@ -64,13 +64,9 @@ class Proxmark3GUI:
         refresh_btn = ttk.Button(port_row1, text="端口刷新", command=self.refresh_ports)
         refresh_btn.pack(side=tk.LEFT, padx=(0, 5))
         
-        # 连接测试按钮
-        test_btn = ttk.Button(port_row1, text="连接测试", command=self.test_connection)
-        test_btn.pack(side=tk.LEFT)
-        
         # 第二行：日志模式和天线调制按钮
         port_row2 = ttk.Frame(port_frame)
-        port_row2.pack(fill=tk.X)
+        port_row2.pack(fill=tk.X, pady=(0, 5))
 
         ttk.Label(port_row2, text="日志模式:").pack(side=tk.LEFT, padx=(0, 5))
 
@@ -84,9 +80,17 @@ class Proxmark3GUI:
         # 绑定日志模式选择事件
         self.log_mode_combo.bind('<<ComboboxSelected>>', self.on_log_mode_changed)
         
+        # 连接测试按钮
+        test_btn = ttk.Button(port_row2, text="连接测试", command=self.test_connection)
+        test_btn.pack(side=tk.LEFT, padx=(0, 5))
+
+        # 为连接测试按钮添加提示信息
+        self.create_tooltip(test_btn,         "点击此按钮进行PM3连接测试\n"
+                                              "关注: PM3UI LOGO是否出现")
+
         # 天线调制按钮
         self.antenna_btn = ttk.Button(port_row2, text="天线调制", command=self.antenna_tune)
-        self.antenna_btn.pack(side=tk.LEFT, padx=(0, 5))
+        self.antenna_btn.pack(side=tk.LEFT)
 
         # 为天线调制按钮添加提示信息
         self.create_tooltip(self.antenna_btn, "此按钮显示天线信息\n"
@@ -94,6 +98,33 @@ class Proxmark3GUI:
                                               "天线调制不会动态调制天线\n"
                                               "关注: LF antenna is OK\n"
                                               "关注: HF antenna is OK")
+
+        # port row3
+        port_row3 = ttk.Frame(master=port_frame)
+        port_row3.pack(fill=tk.X)
+        ttk.Label(port_row3, text="破解模式:").pack(side=tk.LEFT, padx=(0, 5))
+        self.hack_mode_var = tk.StringVar(value="自动攻击")
+        self.hack_mode_combo = ttk.Combobox(port_row3, textvariable=self.hack_mode_var,
+                                           values=["自动攻击", "复旦FM11RF08S"],
+                                           state="readonly", width=33)
+        self.hack_mode_combo.pack(side=tk.LEFT, padx=(0, 5))
+
+        self.cardid_btn = ttk.Button(port_row3, text="卡片识别", command=self.card_identify)
+        self.cardid_btn.pack(side=tk.LEFT, padx=(0, 5))
+
+        # 为卡片识别按钮添加提示信息
+        self.create_tooltip(self.cardid_btn,  "此按钮显示卡片类别信息\n"
+                                              "目前仅支持M1 ISO14443-3A卡片\n"
+                                              "关注: ISO14443-A Information是否出现")
+
+        self.hack_btn = ttk.Button(port_row3, text="卡密获取", command=self.card_hack_key)
+        self.hack_btn.pack(side=tk.LEFT)
+
+        # 为卡密获取按钮添加提示信息
+        self.create_tooltip(self.hack_btn,   "此按钮显示获取的卡密\n"
+                                             "获取到卡密后需要用工具读取扇区数据\n"
+                                             "推荐工具为: Mifare Classic Tool")
+
 
         # 中间区域 - 原始命令显示窗口
         mid_frame = ttk.Frame(self.root, padding="10")
@@ -149,6 +180,32 @@ class Proxmark3GUI:
                 widget.tooltip.destroy()
         widget.bind("<Enter>", on_enter)
         widget.bind("<Leave>", on_leave)
+
+    def card_hack_key(self):
+        """卡密获取功能"""
+        hack_mode = self.hack_mode_var.get()
+        # print("hack mode:{0}".format(hack_mode))
+        if hack_mode == "自动攻击":
+            # 显示过滤列表
+            filter_patterns = ["[+] found keys:"]
+            self.enable_output_filter(filter_patterns, True, True)
+            commands = ["hf mf autopwn"]
+            for cmd in commands:
+                self.bat_process.stdin.write(cmd + '\n')
+            self.bat_process.stdin.flush()
+        elif hack_mode == "复旦FM11RF08S":
+            self.log_output("该功能暂未实现!")
+
+
+    def card_identify(self):
+        """卡片类别识别功能"""
+        # 显示过滤列表
+        filter_patterns = []
+        self.enable_output_filter(filter_patterns, False)
+        commands = ["hf cipurse info"]
+        for cmd in commands:
+            self.bat_process.stdin.write(cmd + '\n')
+        self.bat_process.stdin.flush()
 
     def antenna_tune(self):
         """天线调制功能"""
@@ -360,8 +417,15 @@ proxmark3 --flush {port_name}
                     elif len(self.filter_patterns) > 0:
                         for pattern in self.filter_patterns:
                             if pattern in line:
+                                self.root.after(0, lambda: self.log_output2("", end="\n"))
                                 self.root.after(0, lambda line=line: self.log_output(line.rstrip()))
                                 break
+                        else:
+                            self.root.after(0, lambda: self.log_output2(".", end=""))
+                            continue
+
+                        if self.card_hack_key_mode:
+                            self.filter_patterns.clear()
                     else:
                         self.root.after(0, lambda line=line: self.log_output(line.rstrip()))
             
@@ -431,12 +495,15 @@ proxmark3 --flush {port_name}
     
     # we invent an output filter
     # so you can choose which to display and not
-    def enable_output_filter(self, filter_patterns, enable):
+    def enable_output_filter(self, filter_patterns, enable, card_hack_key_mode=False):
 
         self.filter_patterns.clear()
 
         if enable:
             self.filter_patterns = filter_patterns.copy()
+
+        self.card_hack_key_mode = card_hack_key_mode
+
 
     def log_output(self, message):
         """在输出窗口中添加日志信息"""
@@ -444,6 +511,14 @@ proxmark3 --flush {port_name}
         self.output_text.insert(tk.END, f"{message}\n")
         self.output_text.see(tk.END)
         self.output_text.update()
+
+    def log_output2(self, message, end="\n"):
+        """在输出窗口中添加日志信息"""
+        # timestamp = time.strftime("%H:%M:%S")
+        self.output_text.insert(tk.END, f"{message}{end}")
+        self.output_text.see(tk.END)
+        self.output_text.update()
+
 
     # show banner
     def _show_banner_logo(self):
