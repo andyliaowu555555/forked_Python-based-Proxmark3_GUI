@@ -6,9 +6,23 @@
 3. All the source code comes from AI and ideas comes from human
 4. Based on Proxmark3 EASY on Iceman branch
 
-# How to setup env
+# Platform info & quick start
 1. git config --local commit.template ./commit_format.txt
 2. A .gitignore file followed with this repo which meet your minimalist needs.
+3. platform info
+* support Mifare card only
+* connect the device->tune antenna->identify card->hack keys
+* based on python3.6.5
+* tested on Win10 22H2
+* pm3 client version:
+
+    Iceman/master/v4.18994-552-g325376d7e-suspect 2024-11-21 20:36:26 a3319015f
+
+* pm3 FW version:
+
+    firmware: PM3 GENERIC
+
+    bootrom & os: Iceman/master/v4.18994-552-g325376d7e-suspect 2024-11-21 20:36:26 a3319015f
 
 # Project progress
 please refer to the history branch.
