@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
+from PIL import Image, ImageTk
 import serial.tools.list_ports
 import subprocess
 import os
@@ -24,8 +25,9 @@ DEBUG_MODE = False
 
 class Proxmark3GUI:
     def __init__(self, root):
+        self.version = "V1.0 The Fallens"
         self.root = root
-        self.root.title("Proxmark3 GUI")
+        self.root.title("Proxmark3 GUI: {0}".format(self.version))
         self.root.geometry("800x600+200+100")
         
         # 设置样式
@@ -42,12 +44,14 @@ class Proxmark3GUI:
         top_frame.pack(fill=tk.X, padx=10, pady=5)
         
         # 标题
-        title_label = ttk.Label(top_frame, text="Proxmark3 GUI")
+        title_label = ttk.Label(top_frame, text="[加载版本图像]")
         title_label.pack(side=tk.LEFT)
+        self.title_label = title_label
         
         # 端口选择区域（右侧）
         port_frame = ttk.Frame(top_frame)
         port_frame.pack(side=tk.RIGHT)
+        self.port_frame = port_frame
         
         # 第一行：端口选择相关控件
         port_row1 = ttk.Frame(port_frame)
@@ -125,6 +129,9 @@ class Proxmark3GUI:
                                              "获取到卡密后需要用工具读取扇区数据\n"
                                              "推荐工具为: Mifare Classic Tool")
 
+        # 加载版本特定图像
+        self.setup_title_image()
+
 
         # 中间区域 - 原始命令显示窗口
         mid_frame = ttk.Frame(self.root, padding="10")
@@ -164,6 +171,27 @@ class Proxmark3GUI:
 
         # 显示过滤列表
         self.filter_patterns = []
+
+    def setup_title_image(self):
+        """加载版本特定图像"""
+        img_path = "images/the_fallens.gif"
+        if os.path.exists(img_path):
+            try:
+                self.port_frame.update()
+                port_frame_height = self.port_frame.winfo_height()
+                # print("[DBG]port_frame_height:{0}".format(port_frame_height))
+                ori_image = Image.open(img_path)
+                ori_width, ori_height = ori_image.size
+                aspect_ratio = ori_width / ori_height
+                new_height = port_frame_height
+                new_width = int(aspect_ratio * new_height)
+                resized_image = ori_image.resize((new_width, new_height), Image.LANCZOS)
+                self.visual_photo = ImageTk.PhotoImage(resized_image)
+                self.title_label.configure(image=self.visual_photo)
+            except Exception as e:
+                self.title_label.configure(text="[图像加载失败]")
+        else:
+            self.title_label.configure(text="[版本图像缺失]")
 
     def create_tooltip(self, widget, text):
         """创建工具提示"""
@@ -372,7 +400,8 @@ proxmark3 --flush {port_name}
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                text=True,
+                #text=True,
+                universal_newlines=True,
                 bufsize=1
             )
             
