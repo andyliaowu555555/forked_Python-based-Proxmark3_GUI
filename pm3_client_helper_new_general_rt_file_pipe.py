@@ -118,8 +118,11 @@ class Proxmark3GUI:
 
         # 为卡片识别按钮添加提示信息
         self.create_tooltip(self.cardid_btn,  "此按钮显示卡片类别信息\n"
-                                              "目前仅支持M1 ISO14443-3A卡片\n"
-                                              "关注: ISO14443-A Information是否出现")
+                                              "目前仅支持以下各类卡片:\n"
+                                              "Fingerprint: Fudan FM11RF08S\n"
+                                              "Fingerprint: Fudan FM11RF08\n"
+                                              "Fingerprint: NXP MF1ICS5035\n"
+                                              "MagicTag: Gen 2 / CUID")
 
         self.hack_btn = ttk.Button(port_row3, text="卡密获取", command=self.card_hack_key)
         self.hack_btn.pack(side=tk.LEFT)
@@ -172,6 +175,10 @@ class Proxmark3GUI:
         # 显示过滤列表
         self.filter_patterns = []
 
+        # 一些需要记录的杂项
+        self.bat_process = None
+        self.bat_process_return_code = 0
+
     def setup_title_image(self):
         """加载版本特定图像"""
         img_path = "images/the_fallens.gif"
@@ -222,15 +229,103 @@ class Proxmark3GUI:
                 self.bat_process.stdin.write(cmd + '\n')
             self.bat_process.stdin.flush()
         elif hack_mode == "复旦FM11RF08S":
-            self.log_output("该功能暂未实现!")
+            self.fudan_fm11rf08s_recovery()
 
+    def fudan_fm11rf08s_recovery(self):
+        """破解复旦微FM11RF08S系列卡片
+           参考文档请见: https://eprint.iacr.org/2024/1275.pdf
+           参考方法请见: https://github.com/kazutoiris/pm3-fudan
+        """
+
+        warning_msg = "FM11RF08S功能使用提示"
+        result = None
+
+        # 如果当前已经连接客户端, 需要先关闭连接
+        if self.bat_process:
+            filter_patterns = []
+            self.enable_output_filter(filter_patterns, False)
+            commands = ["quit"]
+            for cmd in commands:
+                self.bat_process.stdin.write(cmd + '\n')
+            self.bat_process.stdin.flush()
+            self.log_output(f"正在退出当前会话....")
+            time.sleep(5)
+
+        if self.bat_process_return_code != 0:
+            messagebox.showerror(title=f"{warning_msg}:", message=f"当前连接未正常关闭, 请关闭当前连接后重试")
+            return False
+
+        if not messagebox.askokcancel(title=f"{warning_msg}:",
+                                       message=f"卡片型号是否已经确定?\n(请先点击'卡片识别'识别卡片)"):
+            return False
+
+        # 检查fudan目录
+        self.log_output(f"检查fudan目录...")
+        client_dir = "fudan"
+        if not os.path.exists(client_dir):
+            messagebox.showerror(f"{warning_msg}:", f"当前目录下不存在 {client_dir} 目录\n该功能暂不可用")
+            self.log_output(f"错误: 找不到 {client_dir} 目录")
+            return False
+        self.log_output(f"检查fudan目录...(通过)")
+
+        selected_port = self.port_var.get()
+        if not selected_port:
+            messagebox.showerror(f"{warning_msg}:", "请先选择一个COM端口")
+            return False
+
+        port_name = self.get_port_name(selected_port)
+        try:
+            # 使用Popen实现实时输出
+            self.fudan_process = subprocess.Popen(
+                ["./fudan/fm11rf08s_recovery.exe", "--port", f"{port_name}"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                universal_newlines=True,
+                bufsize=1 # PIPE采用行缓冲策略, 重定位到PIPE的子进程print要加flush=True
+            )
+
+            # 实时读取标准输出
+            stdout_lines= []
+            for line in self.fudan_process.stdout:
+                # self.log_output2(".", end = "")
+                self.log_output2(f"{line}", end="")
+                stdout_lines.append(line)
+
+            # 等待进程结束并获取剩余输出
+            stderr = self.fudan_process.stderr.read()
+            returncode = self.fudan_process.wait()
+            stdout = ''.join(stdout_lines)
+
+        except Exception as e:
+            messagebox.showerror("f{warning_msg}:", "程序运行出现异常, 请重试")
+            self.log_output(f"\n程序运行出现异常: {str(e)}")
+            result = False
+        else:
+            if returncode != 0:
+                self.debug_log(f"\n进程退出出错, 返回码:{returncode}")
+                result = False
+            else:
+                self.log_output(f"\n执行成功, 会话结束, 返回码:{returncode}")
+                result = True
+        finally:
+            return result
 
     def card_identify(self):
-        """卡片类别识别功能"""
+        """卡片类别识别功能(注意同步修改self.cardid_btn注释说明)
+           目前仅支持以下各类卡:
+           --- Fingerprint
+               Fudan FM11RF08S
+           --- Fingerprint
+               Fudan FM11RF08
+           --- Fingerprint
+               NXP MF1ICS5035
+           --- Magic Tag Information
+               Magic capabilities... Gen 2 / CUID
+        """
         # 显示过滤列表
-        filter_patterns = []
-        self.enable_output_filter(filter_patterns, False)
-        commands = ["hf cipurse info"]
+        filter_patterns = ["[=] --- Fingerprint"]
+        self.enable_output_filter(filter_patterns, True, card_hack_key_mode=True)
+        commands = ["hf mf info"]
         for cmd in commands:
             self.bat_process.stdin.write(cmd + '\n')
         self.bat_process.stdin.flush()
@@ -460,6 +555,7 @@ proxmark3 --flush {port_name}
             
             # 等待进程结束
             return_code = process.wait()
+            self.bat_process_return_code = return_code
             self.root.after(0, lambda: self.debug_log(f"{operation_name}完成，退出码: {return_code}"))
 
             if operation_name == "连接测试":
