@@ -39,10 +39,10 @@ NUM_EXTRA_SECTORS = 1
 DICT_DEF = "mfc_default_keys.dic"
 DEFAULT_KEYS = set()
 if __name__ == "__main__":
-    # debug .py
-    # DIR_PATH = os.path.dirname(os.path.abspath(sys.argv[0]))
-    # debug .exe
-    DIR_PATH = os.path.dirname(os.path.realpath(sys.executable))
+    # debug .py (for code debug)
+    DIR_PATH = os.path.dirname(os.path.abspath(sys.argv[0]))
+    # debug .exe (for release)
+    # DIR_PATH = os.path.dirname(os.path.realpath(sys.executable))
 else:
     DIR_PATH = os.path.dirname(os.path.abspath(__file__))
 
