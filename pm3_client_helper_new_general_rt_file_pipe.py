@@ -25,7 +25,8 @@ DEBUG_MODE = False
 
 class Proxmark3GUI:
     def __init__(self, root):
-        self.version = "V1.0 The Fallens"
+        # self.version = "V1.0 The Fallens"
+        self.version = "V2.0 The Dark Lord"
         self.root = root
         self.root.title("Proxmark3 GUI: {0}".format(self.version))
         self.root.geometry("800x600+200+100")
@@ -185,7 +186,8 @@ class Proxmark3GUI:
 
     def setup_title_image(self):
         """加载版本特定图像"""
-        img_path = "images/the_fallens.gif"
+        # img_path = "images/the_fallens.gif"
+        img_path = "images/the_dark_lord.gif"
         if os.path.exists(img_path):
             try:
                 self.port_frame.update()
