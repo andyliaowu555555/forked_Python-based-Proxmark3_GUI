@@ -107,9 +107,11 @@ class Proxmark3GUI:
         port_row3 = ttk.Frame(master=port_frame)
         port_row3.pack(fill=tk.X)
         ttk.Label(port_row3, text="破解模式:").pack(side=tk.LEFT, padx=(0, 5))
-        self.hack_mode_var = tk.StringVar(value="自动攻击")
+        self.hack_mode_var = tk.StringVar(value="自动匹配模式")
         self.hack_mode_combo = ttk.Combobox(port_row3, textvariable=self.hack_mode_var,
-                                           values=["自动攻击", "复旦FM11RF08S"],
+                                           values=["Mifare Classic",
+                                                   "Fudan Fm11rf08s",
+                                                   "自动匹配模式"],
                                            state="readonly", width=33)
         self.hack_mode_combo.pack(side=tk.LEFT, padx=(0, 5))
 
@@ -178,6 +180,8 @@ class Proxmark3GUI:
         # 一些需要记录的杂项
         self.bat_process = None
         self.bat_process_return_code = 0
+        self.cmd_info_collect = False
+        self.card_identify_list = [] # 存储卡片识别过程信息
 
     def setup_title_image(self):
         """加载版本特定图像"""
@@ -219,22 +223,81 @@ class Proxmark3GUI:
     def card_hack_key(self):
         """卡密获取功能"""
         hack_mode = self.hack_mode_var.get()
-        # print("hack mode:{0}".format(hack_mode))
-        if hack_mode == "自动攻击":
-            # 显示过滤列表
-            filter_patterns = ["[+] found keys:"]
-            self.enable_output_filter(filter_patterns, True, True)
-            commands = ["hf mf autopwn"]
-            for cmd in commands:
-                self.bat_process.stdin.write(cmd + '\n')
-            self.bat_process.stdin.flush()
-        elif hack_mode == "复旦FM11RF08S":
+        self.log_output("破解模式:{0}".format(hack_mode))
+
+        if hack_mode == "Mifare Classic":
+            self.mifare_classic_recovery()
+        elif hack_mode == "Fudan Fm11rf08s":
             self.fudan_fm11rf08s_recovery()
+        elif hack_mode == "自动匹配模式":
+            self.auto_match_recovery()
+
+    def auto_match_recovery(self):
+        """
+        根据卡片型号与种类(Fingerprint or Magic Tag Information)
+        自动匹配攻击方法
+        必须先点击卡片识别以收集卡片信息
+        Fudan FM11RF08S:
+            fudan_fm11rf08s_recovery()
+        其余:
+            mifare_classic_recovery()
+        """
+        try:
+            # print(f"len(self.card_identify_list)={len(self.card_identify_list)}")
+            fingerprint_info_index = self.card_identify_list.index("[=] --- Fingerprint\n")+1
+            fingerprint_info = self.card_identify_list[fingerprint_info_index]
+            magictag_info_index = self.card_identify_list.index("[=] --- Magic Tag Information\n")+1
+            magictag_info = self.card_identify_list[magictag_info_index]
+
+        except Exception as e:
+            messagebox.showerror(f"卡片识别错误", "请先进行卡片识别")
+            self.log_output(f"获取Fingerprint或Magic Tag Information下标异常")
+            result = False
+        else:
+            # self.log_output2(f"\n卡片指纹信息:{fingerprint_info}", end="")
+            # self.log_output2(f"魔术卡片信息:{magictag_info}", end="")
+            if "<n/a>" in fingerprint_info and "<n/a>" in magictag_info:
+                messagebox.showerror(f"卡片识别错误", "未知卡片信息")
+                self.log_output(f"卡片指纹信息与魔术卡片信息均为<n/a>")
+                result = False
+            else:
+                if "Fudan FM11RF08S" in fingerprint_info:
+                    self.log_output(f"卡片指纹信息:{fingerprint_info}"
+                                    f"卡片魔术信息:{magictag_info}"
+                                    f"破解模式: fudanfm11rf08s")
+                    self.fudan_fm11rf08s_recovery()
+                elif "Fudan FM11RF08" in fingerprint_info or\
+                      "NXP MF11CS5035" in fingerprint_info or\
+                      "Gen 2 / CUID" in magictag_info:
+                    self.mifare_classic_recovery()
+                result = True
+        finally:
+            if not result:
+                return result
+
+    def mifare_classic_recovery(self):
+        """
+        破解MIFARE CLASSIC系列卡片:
+        --- Fingerprint
+            Fudan FM11RF08
+        --- Fingerprint
+            NXP MF1ICS5035
+        --- Magic Tag Information
+            agic capabilities... Gen 2 / CUID
+        """
+        # 显示过滤列表
+        filter_patterns = ["[+] found keys:"]
+        self.enable_output_filter(filter_patterns, True, True)
+        commands = ["hf mf autopwn"]
+        for cmd in commands:
+            self.bat_process.stdin.write(cmd + '\n')
+        self.bat_process.stdin.flush()
 
     def fudan_fm11rf08s_recovery(self):
-        """破解复旦微FM11RF08S系列卡片
-           参考文档请见: https://eprint.iacr.org/2024/1275.pdf
-           参考方法请见: https://github.com/kazutoiris/pm3-fudan
+        """
+        破解复旦微FM11RF08S系列卡片
+        参考文档请见: https://eprint.iacr.org/2024/1275.pdf
+        参考方法请见: https://github.com/kazutoiris/pm3-fudan
         """
 
         warning_msg = "FM11RF08S功能使用提示"
@@ -255,18 +318,23 @@ class Proxmark3GUI:
             messagebox.showerror(title=f"{warning_msg}:", message=f"当前连接未正常关闭, 请关闭当前连接后重试")
             return False
 
-        if not messagebox.askokcancel(title=f"{warning_msg}:",
-                                       message=f"卡片型号是否已经确定?\n(请先点击'卡片识别'识别卡片)"):
-            return False
+        # 检查client与fudan目录
+        self.log_output(f"检查client与fudan目录...")
+        client_dir = "client"
+        fudan_dir = "fudan"
 
-        # 检查fudan目录
-        self.log_output(f"检查fudan目录...")
-        client_dir = "fudan"
+        # 为什么还要检查client目录: 因为该功能的执行不依赖连接, 防止忘记拷贝client
         if not os.path.exists(client_dir):
             messagebox.showerror(f"{warning_msg}:", f"当前目录下不存在 {client_dir} 目录\n该功能暂不可用")
             self.log_output(f"错误: 找不到 {client_dir} 目录")
             return False
-        self.log_output(f"检查fudan目录...(通过)")
+        self.log_output(f"检查{client_dir}目录...(通过)")
+
+        if not os.path.exists(fudan_dir):
+            messagebox.showerror(f"{warning_msg}:", f"当前目录下不存在 {fudan_dir} 目录\n该功能暂不可用")
+            self.log_output(f"错误: 找不到 {fudan_dir} 目录")
+            return False
+        self.log_output(f"检查{fudan_dir}目录...(通过)")
 
         selected_port = self.port_var.get()
         if not selected_port:
@@ -274,21 +342,43 @@ class Proxmark3GUI:
             return False
 
         port_name = self.get_port_name(selected_port)
+        self.log_output(f"选择的COM端口为: {port_name}\n攻击开始:")
         try:
             # 使用Popen实现实时输出
             self.fudan_process = subprocess.Popen(
-                ["./fudan/fm11rf08s_recovery.exe", "--port", f"{port_name}"],
+                # fm11rf08s_recovery.py同步修改: debug .py (for code debug)
+                ["python", "./fudan/fm11rf08s_recovery.py", "--port", f"{port_name}"],
+                # fm11rf08s_recovery.py同步修改: debug .exe (for release)
+                # ["./fudan/fm11rf08s_recovery.exe", "--port", f"{port_name}"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 universal_newlines=True,
                 bufsize=1 # PIPE采用行缓冲策略, 重定位到PIPE的子进程print要加flush=True
             )
 
-            # 实时读取标准输出
-            stdout_lines= []
+            # 实时读取标准输出并加以过滤:
+            # in client code ui.c:
+            # ERR: [!!]
+            # FAILED: [-]
+            # DEBUG: [#]
+            # HINT: [?]
+            # SUCCESS: [+]
+            # WARNING: [!]
+            # INFO: [=]
+            stdout_lines = []
+            display_flags = []
             for line in self.fudan_process.stdout:
                 # self.log_output2(".", end = "")
-                self.log_output2(f"{line}", end="")
+                # self.log_output2(f"{line}", end="")
+                # display ERR/FAILED/SUCCESS/WARNING messages
+                if line.startswith((f"[!!]", f"[-]", f"[+]", f"[!]")):
+                    if len(display_flags) > 0 and display_flags[len(display_flags) - 1] == "-":
+                        self.log_output2("", end="\n")
+                    self.log_output2(f"{line}", end="")
+                    display_flags.append("+") # "+" for available message
+                else:
+                    self.log_output2(f".", end="")
+                    display_flags.append("-") # "-" for unavailable message
                 stdout_lines.append(line)
 
             # 等待进程结束并获取剩余输出
@@ -297,7 +387,7 @@ class Proxmark3GUI:
             stdout = ''.join(stdout_lines)
 
         except Exception as e:
-            messagebox.showerror("f{warning_msg}:", "程序运行出现异常, 请重试")
+            messagebox.showerror("f{warning_msg}:", "程序运行出现异常, 请检查日志并重试")
             self.log_output(f"\n程序运行出现异常: {str(e)}")
             result = False
         else:
@@ -311,7 +401,8 @@ class Proxmark3GUI:
             return result
 
     def card_identify(self):
-        """卡片类别识别功能(注意同步修改self.cardid_btn注释说明)
+        """
+        卡片类别识别功能(注意同步修改self.cardid_btn注释说明)
            目前仅支持以下各类卡:
            --- Fingerprint
                Fudan FM11RF08S
@@ -322,9 +413,11 @@ class Proxmark3GUI:
            --- Magic Tag Information
                Magic capabilities... Gen 2 / CUID
         """
+        # 存储卡片识别过程中的信息
+        self.card_identify_list.clear()
         # 显示过滤列表
         filter_patterns = ["[=] --- Fingerprint"]
-        self.enable_output_filter(filter_patterns, True, card_hack_key_mode=True)
+        self.enable_output_filter(filter_patterns, True, card_hack_key_mode=True, cmd_info_collect=True)
         commands = ["hf mf info"]
         for cmd in commands:
             self.bat_process.stdin.write(cmd + '\n')
@@ -535,6 +628,8 @@ proxmark3 --flush {port_name}
                     self.debug_log(f"bat process end!")
                     break
                 if line.strip():
+                    if self.cmd_info_collect:
+                        self.card_identify_list.append(line)
                     if line.startswith(cmd_prefix):
                         #filter_patterns = self.filter_patterns
                         self.root.after(0, lambda line=line: self.log_output(line.rstrip()))
@@ -620,7 +715,7 @@ proxmark3 --flush {port_name}
     
     # we invent an output filter
     # so you can choose which to display and not
-    def enable_output_filter(self, filter_patterns, enable, card_hack_key_mode=False):
+    def enable_output_filter(self, filter_patterns, enable, card_hack_key_mode=False, cmd_info_collect=False):
 
         self.filter_patterns.clear()
 
@@ -628,6 +723,9 @@ proxmark3 --flush {port_name}
             self.filter_patterns = filter_patterns.copy()
 
         self.card_hack_key_mode = card_hack_key_mode
+
+        # only designed for card_identify!
+        self.cmd_info_collect = cmd_info_collect
 
 
     def log_output(self, message):
