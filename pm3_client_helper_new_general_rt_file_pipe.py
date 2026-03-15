@@ -107,9 +107,11 @@ class Proxmark3GUI:
         port_row3 = ttk.Frame(master=port_frame)
         port_row3.pack(fill=tk.X)
         ttk.Label(port_row3, text="破解模式:").pack(side=tk.LEFT, padx=(0, 5))
-        self.hack_mode_var = tk.StringVar(value="自动攻击(MIFARE CLASSIC)")
+        self.hack_mode_var = tk.StringVar(value="自动匹配模式")
         self.hack_mode_combo = ttk.Combobox(port_row3, textvariable=self.hack_mode_var,
-                                           values=["自动攻击(MIFARE CLASSIC)", "自动攻击(FUDAN FM11RF08S)"],
+                                           values=["Mifare Classic",
+                                                   "Fudan Fm11rf08s",
+                                                   "自动匹配模式"],
                                            state="readonly", width=33)
         self.hack_mode_combo.pack(side=tk.LEFT, padx=(0, 5))
 
@@ -220,6 +222,26 @@ class Proxmark3GUI:
 
     def card_hack_key(self):
         """卡密获取功能"""
+        hack_mode = self.hack_mode_var.get()
+        self.log_output("破解模式:{0}".format(hack_mode))
+
+        if hack_mode == "Mifare Classic":
+            self.mifare_classic_recovery()
+        elif hack_mode == "Fudan Fm11rf08s":
+            self.fudan_fm11rf08s_recovery()
+        elif hack_mode == "自动匹配模式":
+            self.auto_match_recovery()
+
+    def auto_match_recovery(self):
+        """
+        根据卡片型号与种类(Fingerprint or Magic Tag Information)
+        自动匹配攻击方法
+        必须先点击卡片识别以收集卡片信息
+        Fudan FM11RF08S:
+            fudan_fm11rf08s_recovery()
+        其余:
+            mifare_classic_recovery()
+        """
         try:
             # print(f"len(self.card_identify_list)={len(self.card_identify_list)}")
             fingerprint_info_index = self.card_identify_list.index("[=] --- Fingerprint\n")+1
@@ -228,44 +250,48 @@ class Proxmark3GUI:
             magictag_info = self.card_identify_list[magictag_info_index]
 
         except Exception as e:
-            messagebox.showerror(f"卡片识别错误", "未知卡片信息")
+            messagebox.showerror(f"卡片识别错误", "请先进行卡片识别")
             self.log_output(f"获取Fingerprint或Magic Tag Information下标异常")
             result = False
         else:
-            self.log_output2(f"\n卡片指纹信息:{fingerprint_info}", end="")
-            self.log_output2(f"魔术卡片信息:{magictag_info}", end="")
+            # self.log_output2(f"\n卡片指纹信息:{fingerprint_info}", end="")
+            # self.log_output2(f"魔术卡片信息:{magictag_info}", end="")
             if "<n/a>" in fingerprint_info and "<n/a>" in magictag_info:
                 messagebox.showerror(f"卡片识别错误", "未知卡片信息")
+                self.log_output(f"卡片指纹信息与魔术卡片信息均为<n/a>")
                 result = False
             else:
-                if messagebox.askyesno(f"破解模式确认",
-                                       f"是否需要自动匹配破解模式?\n选'是'自动匹配破解模式\n选'否'请先选择破解模式"):
-                    if "Fudan FM11RF08S" in fingerprint_info:
-                        self.hack_mode_var.set("自动攻击(FUDAN FM11RF08S)")
-                    elif "Fudan FM11RF08" in fingerprint_info or \
-                          "NXP MF11CS5035" in fingerprint_info or \
-                          "Gen 2 / CUID" in magictag_info:
-                        self.hack_mode_var.set("自动攻击(MIFARE CLASSIC)")
-                else:
-                    pass
+                if "Fudan FM11RF08S" in fingerprint_info:
+                    self.log_output(f"卡片指纹信息:{fingerprint_info}"
+                                    f"卡片魔术信息:{magictag_info}"
+                                    f"破解模式: fudanfm11rf08s")
+                    self.fudan_fm11rf08s_recovery()
+                elif "Fudan FM11RF08" in fingerprint_info or\
+                      "NXP MF11CS5035" in fingerprint_info or\
+                      "Gen 2 / CUID" in magictag_info:
+                    self.mifare_classic_recovery()
                 result = True
         finally:
             if not result:
                 return result
 
-        hack_mode = self.hack_mode_var.get()
-        self.log_output("破解模式:{0}".format(hack_mode))
-
-        if hack_mode == "自动攻击(MIFARE CLASSIC)":
-            # 显示过滤列表
-            filter_patterns = ["[+] found keys:"]
-            self.enable_output_filter(filter_patterns, True, True)
-            commands = ["hf mf autopwn"]
-            for cmd in commands:
-                self.bat_process.stdin.write(cmd + '\n')
-            self.bat_process.stdin.flush()
-        elif hack_mode == "自动攻击(FUDAN FM11RF08S)":
-            self.fudan_fm11rf08s_recovery()
+    def mifare_classic_recovery(self):
+        """
+        破解MIFARE CLASSIC系列卡片:
+        --- Fingerprint
+            Fudan FM11RF08
+        --- Fingerprint
+            NXP MF1ICS5035
+        --- Magic Tag Information
+            agic capabilities... Gen 2 / CUID
+        """
+        # 显示过滤列表
+        filter_patterns = ["[+] found keys:"]
+        self.enable_output_filter(filter_patterns, True, True)
+        commands = ["hf mf autopwn"]
+        for cmd in commands:
+            self.bat_process.stdin.write(cmd + '\n')
+        self.bat_process.stdin.flush()
 
     def fudan_fm11rf08s_recovery(self):
         """
@@ -290,10 +316,6 @@ class Proxmark3GUI:
 
         if self.bat_process_return_code != 0:
             messagebox.showerror(title=f"{warning_msg}:", message=f"当前连接未正常关闭, 请关闭当前连接后重试")
-            return False
-
-        if not messagebox.askokcancel(title=f"{warning_msg}:",
-                                       message=f"卡片型号是否已经确定?\n(请先点击'卡片识别'识别卡片)"):
             return False
 
         # 检查client与fudan目录
