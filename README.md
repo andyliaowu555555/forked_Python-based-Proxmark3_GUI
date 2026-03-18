@@ -1,5 +1,18 @@
 # Python-based-Proxmark3_GUI
 
+# Written at the very beginning
+**愿你拥有蓬勃而出的勇气, 把所有的隐忍烧成灰烬**
+
+**愿你的热烈不必含蓄, 而你的自由也不必道歉**
+
+**愿你像这岩浆一般, 认准了方向就烧出一条路来**
+
+**管它山石拦路, 管它冷眼旁观**
+
+**以火山之名, 致敬那个遥不可及的梦**
+
+![volcano](https://github.com/user-attachments/assets/f7359790-ac9e-4bc6-9486-71f71e7c03e4)
+
 # What's Proxmark3
 The proxmark3 is a powerful general purpose RFID tool, the size of a deck of cards, designed to snoop, listen and emulate everything from Low Frequency (125kHz) to High Frequency (13.56MHz) tags.
 
