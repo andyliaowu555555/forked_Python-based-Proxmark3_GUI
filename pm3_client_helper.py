@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
+from pathlib import Path
 from PIL import Image, ImageTk
 import serial.tools.list_ports
 import subprocess
@@ -19,9 +20,10 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 #
 # 日志调试开关
 # 设置为False可以关闭所有[DBG]输出
-#DEBUG_MODE = True
+# DEBUG_MODE = True
 DEBUG_MODE = False
 #
+
 
 class Proxmark3GUI:
     def __init__(self, root):
@@ -173,7 +175,17 @@ class Proxmark3GUI:
         
         # 清空输出按钮
         clear_btn = ttk.Button(send_frame, text="清空输出", command=self.clear_output)
-        clear_btn.pack(side=tk.LEFT)
+        clear_btn.pack(side=tk.LEFT, padx=(0, 5))
+
+        # 密钥整理按钮
+        key_organize_btn = ttk.Button(send_frame, text="密钥整理", command=self.key_organize)
+        key_organize_btn.pack(side=tk.LEFT)
+
+        # 为密钥整理按钮添加提示信息
+        self.create_tooltip(key_organize_btn, "此按钮整理获取到的密钥\n"
+                                              "请将以下文件之一粘贴到发送窗口:\n"
+                                              "hf-mf-AABBCCDD-dump.bin\n"
+                                              "hf-mf-AABBCCDD-dump.json")
 
         # 显示过滤列表
         self.filter_patterns = []
@@ -205,6 +217,83 @@ class Proxmark3GUI:
                 self.title_label.configure(text="[图像加载失败]")
         else:
             self.title_label.configure(text="[版本图像缺失]")
+
+    def read_mf_binary_simple(self, file_path_obj):
+        """
+            使用pathlib实现的MIFARE二进制文件读取函数
+            Args:
+                file_path_obj: 要读取的二进制文件路径对象
+            Raises:
+                FileNotFoundError: 文件不存在
+                IOError: 文件读取错误
+                RuntimeError: 其它未知错误
+        """
+        if not file_path_obj.exists():
+            raise FileNotFoundError(f"No such file or directory:{file_path_obj}")
+        try:
+            with file_path_obj.open("rb") as file:
+                block = 0
+                key_block = 0
+                skip_set = {7, 8, 9, 10}
+                chunk_size = 16
+                while True:
+                    chunk = file.read(chunk_size)
+                    if not chunk:
+                        # print(f"total block:{block}, total key block:{key_block}")
+                        self.log_output2(f"Total Blocks:{block}, Total Key Blocks:{key_block}")
+                        break
+                    else:
+                        block += 1
+                        if block % 4 == 0:
+                            for index, byte in enumerate(chunk, start=1):
+                                if index not in skip_set:
+                                    # print(f"{byte:02X}", end="")
+                                    self.log_output2(f"{byte:02X}", end="")
+                                if index == 6:
+                                    # print("")
+                                    self.log_output2(f"", end="\n")
+                            else:
+                                # print("")
+                                self.log_output2(f"", end="\n")
+                                key_block += 1
+        except IOError as e:
+            raise IOError(f"read error:{e}")
+        except Exception as e:
+            raise RuntimeError(f"unknown error:{e}")
+
+    def key_organize(self):
+        """整理密钥, 方便MIFARE Classic Tool使用"""
+
+        input_file = self.send_var.get().strip()
+        if not input_file:
+            messagebox.showwarning("警告", "请输入要整理的文件名称:\n"
+                                           "例如: hf-mf-744450A6-dump.bin\n"
+                                           "例如: hf-mf-744450A6-dump.json")
+            return
+
+        client_dir = Path.cwd() / "client"
+        file_path_obj = client_dir / input_file
+        # print(f"file_path_obj:{file_path_obj}, type:{type(file_path_obj)}")
+        # print(f"file_path_obj.suffix:{file_path_obj.suffix}, type:{type(file_path_obj.suffix)}")
+
+        file_suffix = file_path_obj.suffix
+        if file_suffix != ".bin" and file_suffix != ".json":
+            messagebox.showerror("错误", "后缀仅支持.bin或.json格式文件!")
+            return
+
+        if file_suffix == ".bin":
+            try:
+                self.read_mf_binary_simple(file_path_obj)
+            except FileNotFoundError as e:
+                print(f".bin error:{e}")
+            except IOError as e:
+                print(f".bin error:{e}")
+            except RuntimeError as e:
+                print(f".bin error:{e}")
+        elif file_suffix == ".json":
+            messagebox.showwarning("警告", "待后续支持json格式文件整理!")
+
+        return
 
     def create_tooltip(self, widget, text):
         """创建工具提示"""
