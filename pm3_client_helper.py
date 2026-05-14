@@ -10,6 +10,8 @@ import time
 import glob
 import random
 
+# test junwu commit
+
 # 设置工作目录为脚本所在的目录
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
